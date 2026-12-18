@@ -15,6 +15,10 @@ A SQL injection scanner for learning and testing, plus an intentionally vulnerab
 - Parameter fuzzing: tests URL query parameters (for example, `?id=1`).
 - Form fuzzing: tests form input fields (GET and POST).
 - Error detection: identifies SQL errors from MySQL, PostgreSQL, MSSQL, Oracle, SQLite and more.
+- Baseline check: error signatures already present on the untouched page are ignored, cutting false positives.
+- Polite scanning: per-request timeout and a configurable delay between requests.
+- JSON report: `--json report.json` saves structured findings; exit code 2 when something is found, 0 when clean (CI-friendly).
+- Tests: `python -m pytest tests -q`
 
 ## Setup
 
@@ -27,7 +31,7 @@ pip install -r sql_injection_detector/requirements.txt
 ### 1. Scan a URL
 
 ```bash
-python sql_injection_detector/scanner.py http://example.com
+python sql_injection_detector/scanner.py http://127.0.0.1:5000 --json report.json
 ```
 
 ### 2. Test against the vulnerable app (local only)

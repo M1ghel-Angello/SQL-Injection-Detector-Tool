@@ -2,6 +2,9 @@ import requests
 from bs4 import BeautifulSoup as bs
 from urllib.parse import urljoin, urlparse, parse_qs, urlencode
 import sys
+import argparse
+import json
+import time
 
 # Color codes for terminal output
 COLOR_RED = "\033[91m"
@@ -39,10 +42,13 @@ ERRORS = {
 
 import re
 
+TIMEOUT = 8
+DELAY = 0.2
+
 def get_all_forms(url):
     """Returns all form tags from the HTML content of the URL."""
     try:
-        response = s.get(url)
+        response = s.get(url, timeout=TIMEOUT)
     except requests.exceptions.RequestException as e:
         print(f"{COLOR_RED}[!] Connection error: {e}{COLOR_RESET}")
         return []
@@ -90,6 +96,15 @@ def scan_sql_injection(url):
     Scans a URL for SQL Injection vulnerabilities in forms and query parameters.
     """
     is_vuln = False
+    findings = []
+    baseline_dbs = set()
+    try:
+        base_res = s.get(url, timeout=TIMEOUT)
+        for db, errors in ERRORS.items():
+            if any(re.search(e, base_res.content.decode(errors="ignore"), re.I) for e in errors):
+                baseline_dbs.add(db)
+    except Exception:
+        pass
     
     # 1. Test URL Query Parameters
     parsed = urlparse(url)
@@ -100,6 +115,7 @@ def scan_sql_injection(url):
         
         for param in params:
             for payload in PAYLOADS:
+                time.sleep(DELAY)
                 # Construct new URL with payload
                 # Copy params to avoid modifying original loop
                 new_params = params.copy()
@@ -114,9 +130,10 @@ def scan_sql_injection(url):
                 print(f"  [~] Testing parameter '{param}' with payload: {payload[:20]}...", end="\r")
                 
                 try:
-                    res = s.get(new_url)
+                    res = s.get(new_url, timeout=TIMEOUT)
                     vuln, db = is_vulnerable(res)
-                    if vuln:
+                    if vuln and db not in baseline_dbs:
+                        findings.append({"type":"url_parameter","target":new_url,"parameter":param,"payload":payload,"database":db})
                         print(f"\n{COLOR_GREEN}[+] SQL Injection vulnerability detected (URL Parameter)!{COLOR_RESET}")
                         print(f"    Target: {new_url}")
                         print(f"    Database: {db}")
@@ -135,9 +152,12 @@ def scan_sql_injection(url):
         content = ""
         
         for payload in PAYLOADS:
+            time.sleep(DELAY)
             # the data body we want to submit
             data = {}
             for input_tag in form_details["inputs"]:
+                if not input_tag["name"]:
+                    continue
                 if input_tag["type"] == "hidden" or input_tag["value"]:
                     # Use existing value for hidden/filled fields as default
                     # But also try injecting into them if we want to be thorough. 
@@ -157,12 +177,13 @@ def scan_sql_injection(url):
             
             try:
                 if form_details["method"] == "post":
-                    res = s.post(target_url, data=data)
+                    res = s.post(target_url, data=data, timeout=TIMEOUT)
                 elif form_details["method"] == "get":
-                    res = s.get(target_url, params=data)
+                    res = s.get(target_url, params=data, timeout=TIMEOUT)
                 
                 vuln, db = is_vulnerable(res)
-                if vuln:
+                if vuln and db not in baseline_dbs:
+                    findings.append({"type":"form","target":target_url,"method":form_details["method"],"payload":payload,"database":db,"data":data})
                     print(f"\n{COLOR_GREEN}[+] SQL Injection vulnerability detected (Form)!{COLOR_RESET}")
                     print(f"    Target: {target_url}")
                     print(f"    Database: {db}")
@@ -175,11 +196,20 @@ def scan_sql_injection(url):
 
     if not is_vuln:
         print(f"\n{COLOR_RED}[-] No SQL injection vulnerability detected.{COLOR_RESET}")
+    return findings
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        print("Usage: python scanner.py <url>")
-        sys.exit(1)
-    
-    url = sys.argv[1]
-    scan_sql_injection(url)
+    parser = argparse.ArgumentParser(description="SQL injection detector (uso autorizado / laboratorio)")
+    parser.add_argument("url")
+    parser.add_argument("--timeout", type=float, default=8)
+    parser.add_argument("--delay", type=float, default=0.2, help="pausa entre requisicoes (s)")
+    parser.add_argument("--json", dest="json_path", help="salva o relatorio de achados em JSON")
+    args = parser.parse_args()
+    TIMEOUT = args.timeout
+    DELAY = args.delay
+    results = scan_sql_injection(args.url)
+    if args.json_path:
+        with open(args.json_path, "w", encoding="utf-8") as fh:
+            json.dump({"target": args.url, "findings": results}, fh, indent=2, ensure_ascii=False)
+        print(f"Relatorio salvo em {args.json_path} ({len(results)} achado(s))")
+    sys.exit(2 if results else 0)
