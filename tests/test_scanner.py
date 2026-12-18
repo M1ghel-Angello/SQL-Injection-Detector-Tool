@@ -20,3 +20,13 @@ def test_extrai_detalhes_do_formulario():
     assert details['action'] == '/search'
     assert details['method'] == 'get'
     assert details['inputs'][0]['name'] == 'username'
+
+from scanner import boolean_differential
+
+def test_booleana_detecta_diferencial():
+    base = '<h3>Results:</h3>ID: 1, User: admin<br>'
+    assert boolean_differential(base, base, '<h3>Results:</h3>')
+
+def test_booleana_sem_diferencial_nao_acusa():
+    base = '<h3>Results:</h3>ID: 1, User: admin<br>'
+    assert not boolean_differential(base, base, base)

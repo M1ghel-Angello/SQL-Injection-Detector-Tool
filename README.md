@@ -15,6 +15,7 @@ A SQL injection scanner for learning and testing, plus an intentionally vulnerab
 - Parameter fuzzing: tests URL query parameters (for example, `?id=1`).
 - Form fuzzing: tests form input fields (GET and POST).
 - Error detection: identifies SQL errors from MySQL, PostgreSQL, MSSQL, Oracle, SQLite and more.
+- Boolean differential detection: true/false condition pairs catch blind injection even when no database error is shown.
 - Baseline check: error signatures already present on the untouched page are ignored, cutting false positives.
 - Polite scanning: per-request timeout and a configurable delay between requests.
 - JSON report: `--json report.json` saves structured findings; exit code 2 when something is found, 0 when clean (CI-friendly).
