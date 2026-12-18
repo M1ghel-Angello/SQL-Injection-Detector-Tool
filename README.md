@@ -6,6 +6,7 @@ A SQL injection scanner for learning and testing, plus an intentionally vulnerab
 
 - `sql_injection_detector/scanner.py` — the main tool. It crawls a target URL, finds forms and query parameters, and tests them with common SQL injection payloads.
 - `sql_injection_detector/vulnerable_app.py` — a Flask web app intentionally vulnerable to SQL injection (SQLite), for testing the scanner locally.
+- `sql_injection_detector/secure_app.py` — the same app with parameterized queries (port 5001). The scanner must find vulnerabilities in the vulnerable app and none here: the before/after proof.
 - `sql_injection_detector/inspect_db.py` — prints the tables and rows of the test database created by the vulnerable app.
 - `sql_injection_detector/requirements.txt` — dependencies (`requests`, `beautifulsoup4`, `flask`).
 
@@ -60,7 +61,16 @@ Example output:
     Database: SQLite
 ```
 
-### 3. Inspect the test database
+### 3. Compare with the secure version
+
+```bash
+python sql_injection_detector/secure_app.py
+python sql_injection_detector/scanner.py http://127.0.0.1:5001 --json report-secure.json
+```
+
+Expected: `No SQL injection vulnerability detected`, exit code 0, empty findings. Parameterized queries keep user input out of the SQL command, so neither error-based nor boolean detection fires.
+
+### 4. Inspect the test database
 
 ```bash
 python sql_injection_detector/inspect_db.py
